@@ -47,7 +47,9 @@ test('monthly report model preserves manual line breaks and excludes empty days'
 
   assert.equal(model.entries.length, 1);
   assert.equal(model.entries[0].className, 'Class A\nClass B');
+  assert.equal(model.entries[0].classes, '2');
   assert.equal(model.entries[0].notes, 'Line 1\nLine 2');
+  assert.equal(model.summary.totalClasses, 2);
   assert.equal(model.summary.totalHours, 4);
   assert.equal(model.summary.totalPay, 40);
 });
@@ -84,8 +86,10 @@ test('annual report produces one professional landscape PDF with 12 months and c
   const pdf = decodePdf(buildYearReportPdf(database, 2026, 'Ipul', new Date('2026-08-03T06:16:00Z')));
 
   assert.equal(model.months.length, 12);
+  assert.equal(model.totals.totalClasses, 2);
   assert.equal(model.totals.totalPay, 64);
   assert.match(pdf, /Annual Teaching Pay Report - 2026/);
+  assert.match(pdf, /Total Classes/);
   assert.match(pdf, /January 2026/);
   assert.match(pdf, /December 2026/);
   assert.match(pdf, /TOTAL 2026/);
@@ -136,5 +140,7 @@ test('full 31-day month with overtime breakdown and signatures fits cleanly on 2
   assert.match(pdf, /MONTHLY TOTAL/);
   assert.match(pdf, /Prepared by/);
   assert.match(pdf, /Reviewed by/);
+  assert.match(pdf, /Classes/);
+  assert.doesNotMatch(pdf, /Clas\.\.\./);
   assert.doesNotMatch(pdf, /OVERTIME ADJUSTMENT \([^)]*\.\.\./);
 });

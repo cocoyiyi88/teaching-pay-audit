@@ -72,10 +72,12 @@ test('XLSX sanitizes XML control chars, computes full sheet dimensions, and styl
   }
   assert.match(text, /EnglishA1/);
   assert.match(text, /NoteEnd/);
-  assert.match(text, /<dimension ref="A1:F8"\/>/);
-  assert.match(text, /<dimension ref="A1:G6"\/>/);
-  assert.match(text, /<c r="E6" t="inlineStr" s="9">/);
-  assert.match(text, /<c r="G6" t="inlineStr" s="9">/);
+  assert.match(text, /Classes/);
+  assert.match(text, /SUM\(D4:D4\)/);
+  assert.match(text, /<dimension ref="A1:F9"\/>/);
+  assert.match(text, /<dimension ref="A1:H6"\/>/);
+  assert.match(text, /<c r="F6" t="inlineStr" s="9">/);
+  assert.match(text, /<c r="H6" t="inlineStr" s="9">/);
 });
 
 test('annual PNG canvas highlights Total Pay instead of Hourly Rate', async () => {

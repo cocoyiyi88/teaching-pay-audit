@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePay, summarizeMonth, validateEntry } from '../src/lib/calculations.js';
+import { calculatePay, countEntryClasses, summarizeMonth, validateEntry } from '../src/lib/calculations.js';
 import { createMonth } from '../src/lib/database.js';
 
 test('calculates daily pay from teaching hours and hourly rate', () => {
@@ -50,4 +50,20 @@ test('monthly earnings equal the sum of displayed daily amounts', () => {
   const month = { hourlyRate: 15.50, entries: { 1: { hours: 0.25 }, 2: { hours: 0.25 } } };
   assert.equal(calculatePay(0.25, month.hourlyRate), 3.88);
   assert.equal(summarizeMonth(month).totalPay, 7.76);
+});
+
+test('counts daily and monthly teaching classes automatically from className separators', () => {
+  assert.equal(countEntryClasses(''), 0);
+  assert.equal(countEntryClasses('   '), 0);
+  assert.equal(countEntryClasses('English A1'), 1);
+  assert.equal(countEntryClasses('2021k12 cs2, 2021k1 cs2, 6k5 cs2,'), 3);
+  assert.equal(countEntryClasses('17K3 CS 1\n2015 CLC2 CS 1; 3A6 CS 3'), 3);
+
+  const month = createMonth('2026-11', 10);
+  month.entries[1] = { day: 1, className: '2021k12 cs2, 2021k1 cs2, 6k5 cs2,', hours: 4.5, notes: '' };
+  month.entries[2] = { day: 2, className: '6k1 cs2\n2016CLC1 cs1', hours: 3, notes: '' };
+  const summary = summarizeMonth(month);
+  assert.equal(summary.totalClasses, 5);
+  assert.equal(summary.averageClasses, 2.5);
+  assert.equal('classCount' in summary, false);
 });

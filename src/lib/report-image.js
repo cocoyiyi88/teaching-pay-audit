@@ -1,5 +1,5 @@
 import { BRAND } from '../brand.js';
-import { calculatePay, formatCurrency, formatHours, summarizeMonth } from './calculations.js';
+import { calculatePay, countEntryClasses, formatCurrency, formatHours, summarizeMonth } from './calculations.js';
 import { formatMonthKey, getMonthKeysForYear } from './date.js';
 
 const COLORS = Object.freeze({
@@ -25,10 +25,10 @@ export async function buildMonthCanvas(month, displayName = 'Teacher') {
   const width = 1440;
   const margin = 80;
   const usable = width - margin * 2;
-  const cols = [70, 86, 320, 115, 130, 150, 409];
+  const cols = [64, 78, 306, 98, 108, 126, 146, 354];
   const rowLayouts = entries.map((entry) => {
     const classLines = wrapCanvasText(String(entry.className || '-'), cols[2] - 28, 20);
-    const noteLines = wrapCanvasText(String(entry.notes || '-'), cols[6] - 28, 20);
+    const noteLines = wrapCanvasText(String(entry.notes || '-'), cols[7] - 28, 20);
     return { entry, classLines, noteLines, height: Math.max(62, 26 + Math.max(classLines.length, noteLines.length) * 25) };
   });
   const rowsHeight = rowLayouts.reduce((sum, item) => sum + item.height, 0) || 88;
@@ -59,10 +59,10 @@ export async function buildMonthCanvas(month, displayName = 'Teacher') {
 
   drawLabel(ctx, 'TEACHING ACTIVITY DETAILS', margin, y); y += 30;
   drawText(ctx, 'Daily Hours and Earnings', margin, y, { size: 24, weight: 750 });
-  drawText(ctx, `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}`, width - margin, y, { size: 15, weight: 700, color: COLORS.primaryDark, align: 'right' });
+  drawText(ctx, `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} · ${summary.totalClasses} ${summary.totalClasses === 1 ? 'class' : 'classes'}`, width - margin, y, { size: 15, weight: 700, color: COLORS.primaryDark, align: 'right' });
   y += 28;
 
-  const headers = ['No.', 'Date', 'Class', 'Hours', 'Rate', 'Amount', 'Notes'];
+  const headers = ['No.', 'Date', 'Class', 'Classes', 'Hours', 'Rate', 'Amount', 'Notes'];
   drawTableHeader(ctx, headers, cols, margin, y, 54); y += 54;
   if (!entries.length) {
     ctx.fillStyle = '#fbfcff'; ctx.fillRect(margin, y, usable, 88);
@@ -72,7 +72,7 @@ export async function buildMonthCanvas(month, displayName = 'Teacher') {
   } else {
     rowLayouts.forEach((layout, index) => {
       const e = layout.entry;
-      const values = [String(index + 1), String(e.day), layout.classLines, formatHours(e.hours), formatCurrency(month.hourlyRate), formatCurrency(calculatePay(e.hours, month.hourlyRate)), layout.noteLines];
+      const values = [String(index + 1), String(e.day), layout.classLines, String(countEntryClasses(e.className) || '-'), formatHours(e.hours), formatCurrency(month.hourlyRate), formatCurrency(calculatePay(e.hours, month.hourlyRate)), layout.noteLines];
       drawTableRow(ctx, values, cols, margin, y, layout.height, index % 2 === 1);
       y += layout.height;
     });
@@ -80,6 +80,7 @@ export async function buildMonthCanvas(month, displayName = 'Teacher') {
   if (summary.overtimeHours > 0) {
     drawMonthlySummaryRow(ctx, {
       label: `BASE SUBTOTAL (${formatHours(summary.totalHours)} hrs × ${formatCurrency(month.hourlyRate)})`,
+      classes: String(summary.totalClasses),
       hours: formatHours(summary.totalHours),
       rate: formatCurrency(month.hourlyRate),
       amount: formatCurrency(summary.basePay),
@@ -91,6 +92,7 @@ export async function buildMonthCanvas(month, displayName = 'Teacher') {
     y += 56;
     drawMonthlySummaryRow(ctx, {
       label: `OVERTIME ADJUSTMENT (${formatHours(summary.overtimeHours)}h > ${formatHours(summary.overtimeThresholdHours)}h × ${formatSignedCurrency(summary.overtimeDeltaRate)})`,
+      classes: '',
       hours: `+${formatHours(summary.overtimeHours)}`,
       rate: formatSignedCurrency(summary.overtimeDeltaRate),
       amount: formatSignedCurrency(summary.overtimeBonus),
@@ -124,18 +126,18 @@ export async function buildYearCanvas(database, year, displayName = 'Teacher') {
 
   const months = getMonthKeysForYear(year).map((monthKey) => {
     const month = database.months?.[monthKey];
-    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
+    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalClasses: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
     return { monthKey, month, summary };
   });
-  const totals = months.reduce((a, m) => ({ days: a.days + m.summary.activeDays, hours: a.hours + m.summary.totalHours, pay: a.pay + m.summary.totalPay }), { days: 0, hours: 0, pay: 0 });
-  y = drawMetaCards(ctx, [['Teacher', displayName], ['Reporting Year', String(year)], ['Total Hours', formatHours(totals.hours)], ['Total Earnings', formatCurrency(totals.pay)]], margin, y, usable) + 36;
-  const cols = [90, 350, 220, 220, 250, 260, 330];
-  drawTableHeader(ctx, ['No.', 'Month', 'Teaching Days', 'Total Hours', 'Average / Day', 'Hourly Rate', 'Total Pay'], cols, margin, y, 54); y += 54;
+  const totals = months.reduce((a, m) => ({ days: a.days + m.summary.activeDays, classes: a.classes + (m.summary.totalClasses || 0), hours: a.hours + m.summary.totalHours, pay: a.pay + m.summary.totalPay }), { days: 0, classes: 0, hours: 0, pay: 0 });
+  y = drawMetaCards(ctx, [['Teacher', displayName], ['Reporting Year', String(year)], ['Total Hours & Classes', `${formatHours(totals.hours)} hrs · ${totals.classes} classes`], ['Total Earnings', formatCurrency(totals.pay)]], margin, y, usable) + 36;
+  const cols = [80, 310, 185, 175, 185, 205, 210, 270];
+  drawTableHeader(ctx, ['No.', 'Month', 'Teaching Days', 'Total Classes', 'Total Hours', 'Average / Day', 'Hourly Rate', 'Total Pay'], cols, margin, y, 54); y += 54;
   months.forEach((item, index) => {
-    drawTableRow(ctx, [String(index + 1), formatMonthKey(item.monthKey), String(item.summary.activeDays), formatHours(item.summary.totalHours), formatHours(item.summary.averageHours), formatCurrency(item.month?.hourlyRate ?? database.settings?.defaultHourlyRate ?? 10), formatCurrency(item.summary.totalPay)], cols, margin, y, 49, index % 2 === 1, { boldCols: [1, 6], mutedCols: [] });
+    drawTableRow(ctx, [String(index + 1), formatMonthKey(item.monthKey), String(item.summary.activeDays), String(item.summary.totalClasses || 0), formatHours(item.summary.totalHours), formatHours(item.summary.averageHours), formatCurrency(item.month?.hourlyRate ?? database.settings?.defaultHourlyRate ?? 10), formatCurrency(item.summary.totalPay)], cols, margin, y, 49, index % 2 === 1, { boldCols: [1, 7], mutedCols: [] });
     y += 49;
   });
-  drawTotalRow(ctx, ['', `TOTAL ${year}`, String(totals.days), formatHours(totals.hours), '', '', formatCurrency(totals.pay)], cols, margin, y, 60);
+  drawTotalRow(ctx, ['', `TOTAL ${year}`, String(totals.days), String(totals.classes), formatHours(totals.hours), '', '', formatCurrency(totals.pay)], cols, margin, y, 60);
   drawWatermark(ctx, width, height, brandImage, 0.035);
   drawFooter(ctx, width, height, `Generated ${formatGeneratedAt(new Date())}`);
   return canvas;
@@ -170,7 +172,7 @@ function drawTableHeader(ctx, headers, cols, x, y, h) {
   let cx = x; headers.forEach((header, i) => { drawText(ctx, header, cx + 14, y + 33, { size: 13, weight: 800, color: COLORS.primaryDark, maxWidth: cols[i]-28 }); cx += cols[i]; if (i < cols.length-1) drawVLine(ctx, cx, y, y+h, '#d5dcf4'); });
 }
 
-function drawTableRow(ctx, values, cols, x, y, h, alternate, { boldCols = [1, 5], mutedCols = [6] } = {}) {
+function drawTableRow(ctx, values, cols, x, y, h, alternate, { boldCols = [1, 6], mutedCols = [7] } = {}) {
   ctx.fillStyle = alternate ? '#fbfcff' : '#fff'; ctx.fillRect(x, y, cols.reduce((a,b)=>a+b,0), h); strokeRect(ctx, x, y, cols.reduce((a,b)=>a+b,0), h, COLORS.line);
   let cx=x; values.forEach((value,i)=>{ const lines=Array.isArray(value)?value:[String(value ?? '')]; const baseline = y + 24; lines.slice(0, Math.floor((h-16)/24)).forEach((line, li)=>drawText(ctx,line,cx+14,baseline+li*24,{size:15,weight:boldCols.includes(i)?700:500,color:mutedCols.includes(i)?'#4b5565':COLORS.ink,maxWidth:cols[i]-28})); cx += cols[i]; if(i<cols.length-1) drawVLine(ctx,cx,y,y+h,COLORS.line); });
 }
@@ -195,13 +197,15 @@ function drawMonthlySummaryRow(ctx, row, cols, x, y, h) {
   drawText(ctx, row.label, x + 16, y + 35, { size: 14, weight: 750, color: row.color, maxWidth: mergedWidth - 32 });
   let cx = x + mergedWidth;
   drawVLine(ctx, cx, y, y + h, row.border);
-  drawText(ctx, row.hours, cx + cols[3] - 16, y + 35, { size: 14, weight: 750, color: row.color, align: 'right', maxWidth: cols[3] - 28 });
+  drawText(ctx, row.classes || '', cx + cols[3] - 16, y + 35, { size: 14, weight: 750, color: row.color, align: 'right', maxWidth: cols[3] - 28 });
   cx += cols[3]; drawVLine(ctx, cx, y, y + h, row.border);
-  drawText(ctx, row.rate, cx + cols[4] - 16, y + 35, { size: 14, weight: 600, color: row.color, align: 'right', maxWidth: cols[4] - 28 });
+  drawText(ctx, row.hours, cx + cols[4] - 16, y + 35, { size: 14, weight: 750, color: row.color, align: 'right', maxWidth: cols[4] - 28 });
   cx += cols[4]; drawVLine(ctx, cx, y, y + h, row.border);
-  drawText(ctx, row.amount, cx + cols[5] - 16, y + 35, { size: 15, weight: 800, color: row.color, align: 'right', maxWidth: cols[5] - 28 });
+  drawText(ctx, row.rate, cx + cols[5] - 16, y + 35, { size: 14, weight: 600, color: row.color, align: 'right', maxWidth: cols[5] - 28 });
   cx += cols[5]; drawVLine(ctx, cx, y, y + h, row.border);
-  drawText(ctx, row.notes, cx + 16, y + 35, { size: 13, weight: 600, color: row.color, maxWidth: cols[6] - 28 });
+  drawText(ctx, row.amount, cx + cols[6] - 16, y + 35, { size: 15, weight: 800, color: row.color, align: 'right', maxWidth: cols[6] - 28 });
+  cx += cols[6]; drawVLine(ctx, cx, y, y + h, row.border);
+  drawText(ctx, row.notes, cx + 16, y + 35, { size: 13, weight: 600, color: row.color, maxWidth: cols[7] - 28 });
 }
 
 function drawMonthlyTotalRow(ctx, summary, cols, x, y, h) {
@@ -211,11 +215,13 @@ function drawMonthlyTotalRow(ctx, summary, cols, x, y, h) {
   drawText(ctx, 'MONTHLY TOTAL', x + 16, y + 38, { size: 16, weight: 800, color: '#fff', maxWidth: mergedWidth - 32 });
   let cx = x + mergedWidth;
   drawVLine(ctx, cx, y, y + h, '#465168');
-  drawText(ctx, formatHours(summary.totalHours), cx + cols[3] - 16, y + 38, { size: 16, weight: 800, color: '#fff', align: 'right', maxWidth: cols[3] - 28 });
+  drawText(ctx, String(summary.totalClasses || 0), cx + cols[3] - 16, y + 38, { size: 16, weight: 800, color: '#fff', align: 'right', maxWidth: cols[3] - 28 });
   cx += cols[3]; drawVLine(ctx, cx, y, y + h, '#465168');
+  drawText(ctx, formatHours(summary.totalHours), cx + cols[4] - 16, y + 38, { size: 16, weight: 800, color: '#fff', align: 'right', maxWidth: cols[4] - 28 });
   cx += cols[4]; drawVLine(ctx, cx, y, y + h, '#465168');
-  drawText(ctx, formatCurrency(summary.totalPay), cx + cols[5] - 16, y + 38, { size: 16, weight: 800, color: '#fff', align: 'right', maxWidth: cols[5] - 28 });
   cx += cols[5]; drawVLine(ctx, cx, y, y + h, '#465168');
+  drawText(ctx, formatCurrency(summary.totalPay), cx + cols[6] - 16, y + 38, { size: 16, weight: 800, color: '#fff', align: 'right', maxWidth: cols[6] - 28 });
+  cx += cols[6]; drawVLine(ctx, cx, y, y + h, '#465168');
 }
 
 function drawSignatures(ctx, name, x, y, width) {

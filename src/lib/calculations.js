@@ -4,6 +4,12 @@ export function normalizeHours(value) {
   return Math.min(24, Math.max(0, Math.round(number * 100) / 100));
 }
 
+export function countEntryClasses(className) {
+  const raw = String(className ?? '').trim();
+  if (!raw) return 0;
+  return raw.split(/[,;\r\n]+/).map((part) => part.trim()).filter(Boolean).length;
+}
+
 export function normalizeOvertimeConfig(source = {}) {
   const enabled = Boolean(source?.overtimeEnabled);
   const rawThreshold = Number(source?.overtimeThresholdHours);
@@ -40,6 +46,7 @@ export function summarizeMonth(month) {
   const workedEntries = entries.filter((entry) => normalizeHours(entry.hours) > 0);
   const totalHoursHundredths = entries.reduce((total, entry) => total + Math.round(normalizeHours(entry.hours) * 100), 0);
   const totalHours = totalHoursHundredths / 100;
+  const totalClasses = entries.reduce((total, entry) => total + countEntryClasses(entry.className), 0);
   const basePayCents = entries.reduce((cents, entry) => cents + Math.round(calculatePay(normalizeHours(entry.hours), month.hourlyRate) * 100), 0);
   const basePay = basePayCents / 100;
 
@@ -60,6 +67,8 @@ export function summarizeMonth(month) {
   return {
     monthKey: month.monthKey,
     activeDays: workedEntries.length,
+    totalClasses,
+    averageClasses: workedEntries.length ? Math.round((totalClasses / workedEntries.length) * 100) / 100 : 0,
     totalHours,
     regularHours,
     overtimeEnabled: overtime.enabled,

@@ -1,5 +1,5 @@
 import { BRAND } from '../brand.js';
-import { calculatePay, summarizeMonth } from './calculations.js';
+import { calculatePay, countEntryClasses, summarizeMonth } from './calculations.js';
 import { formatMonthKey, getMonthKeysForYear } from './date.js';
 
 const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -33,55 +33,59 @@ export function buildMonthXlsxBytes(month, displayName = 'Teacher', chartPngByte
     row(1, [str('A1', BRAND.appName, 1)], 34),
     row(2, [str('A2', 'Monthly Teaching Pay Report', 2)], 24),
     row(4, [str('A4', 'Teacher', 3), str('B4', displayName, 4), str('D4', 'Reporting Period', 3), str('E4', formatMonthKey(month.monthKey), 4)]),
-    row(5, [str('A5', 'Hourly Rate', 3), num('B5', month.hourlyRate, 8), str('D5', 'Teaching Days', 3), num('E5', summary.activeDays, 6)]),
-    row(6, [str('A6', 'Total Hours', 3), num('B6', summary.totalHours, 7), str('D6', 'Total Earnings', 3), num('E6', summary.totalPay, 8)]),
+    row(5, [str('A5', 'Hourly Rate', 3), num('B5', month.hourlyRate, 8), str('D5', 'Teaching Days', 3), num('E5', summary.activeDays, 14)]),
+    row(6, [str('A6', 'Total Classes', 3), num('B6', summary.totalClasses, 14), str('D6', 'Total Hours', 3), num('E6', summary.totalHours, 7)]),
+    row(7, [str('A7', 'Total Earnings', 3), num('B7', summary.totalPay, 8), str('D7', 'Average Classes/Day', 3), num('E7', summary.averageClasses, 7)]),
     ...(hasOvertime ? [
-      row(7, [str('A7', 'Base Pay', 3), num('B7', summary.basePay, 8), str('D7', 'Overtime Bonus', 3), num('E7', summary.overtimeBonus, 8)]),
-      row(8, [str('A8', 'Overtime Rule', 3), str('B8', `Above ${summary.overtimeThresholdHours} hrs @ $${summary.overtimeHourlyRate.toFixed(2)}/hr`, 4), str('D8', 'Overtime Hours', 3), num('E8', summary.overtimeHours, 7)]),
-      row(10, [str('A10', 'Use the Daily Details sheet for the full teaching record and editable formulas.', 11)]),
+      row(8, [str('A8', 'Base Pay', 3), num('B8', summary.basePay, 8), str('D8', 'Overtime Bonus', 3), num('E8', summary.overtimeBonus, 8)]),
+      row(9, [str('A9', 'Overtime Rule', 3), str('B9', `Above ${summary.overtimeThresholdHours} hrs @ $${summary.overtimeHourlyRate.toFixed(2)}/hr`, 4), str('D9', 'Overtime Hours', 3), num('E9', summary.overtimeHours, 7)]),
+      row(11, [str('A11', 'Use the Daily Details sheet for the full teaching record and editable formulas.', 11)]),
     ] : [
-      row(8, [str('A8', 'Use the Daily Details sheet for the full teaching record and editable formulas.', 11)]),
+      row(9, [str('A9', 'Use the Daily Details sheet for the full teaching record and editable formulas.', 11)]),
     ]),
   ];
 
-  const detailRows = [row(1, [str('A1', `${BRAND.appName} - ${formatMonthKey(month.monthKey)}`, 1)], 32), row(3, ['No.','Date','Class','Hours','Hourly Rate','Amount','Notes'].map((value, i) => str(`${col(i + 1)}3`, value, 5)), 28)];
+  const detailRows = [row(1, [str('A1', `${BRAND.appName} - ${formatMonthKey(month.monthKey)}`, 1)], 32), row(3, ['No.','Date','Class','Classes','Hours','Hourly Rate','Amount','Notes'].map((value, i) => str(`${col(i + 1)}3`, value, 5)), 28)];
   if (entries.length) {
     entries.forEach((entry, index) => {
       const r = detailStart + index;
       detailRows.push(row(r, [
         num(`A${r}`, index + 1, 6), str(`B${r}`, `${month.monthKey}-${String(entry.day).padStart(2, '0')}`, 6), str(`C${r}`, entry.className || '-', 12),
-        num(`D${r}`, Number(entry.hours) || 0, 7), num(`E${r}`, month.hourlyRate, 8), formula(`F${r}`, `ROUND(D${r}*E${r},2)`, calculatePay(entry.hours, month.hourlyRate), 8), str(`G${r}`, entry.notes || '', 12),
+        num(`D${r}`, countEntryClasses(entry.className), 14), num(`E${r}`, Number(entry.hours) || 0, 7), num(`F${r}`, month.hourlyRate, 8), formula(`G${r}`, `ROUND(E${r}*F${r},2)`, calculatePay(entry.hours, month.hourlyRate), 8), str(`H${r}`, entry.notes || '', 12),
       ], Math.max(24, 18 + 15 * Math.max(lineCount(entry.className), lineCount(entry.notes)))));
     });
   } else {
     detailRows.push(row(detailStart, [str(`A${detailStart}`, 'No teaching activity recorded for this period.', 11)], 28));
   }
-  const detailMerges = entries.length ? ['A1:G1'] : ['A1:G1', `A${detailStart}:G${detailStart}`];
+  const detailMerges = entries.length ? ['A1:H1'] : ['A1:H1', `A${detailStart}:H${detailStart}`];
   if (hasOvertime) {
     detailRows.push(row(subtotalRow, [
       str(`A${subtotalRow}`, 'BASE SUBTOTAL', 3), str(`B${subtotalRow}`, '', 4), str(`C${subtotalRow}`, '', 4),
-      formula(`D${subtotalRow}`, `SUM(D${detailStart}:D${detailEnd})`, summary.totalHours, 7),
-      num(`E${subtotalRow}`, month.hourlyRate, 8),
-      formula(`F${subtotalRow}`, `SUM(F${detailStart}:F${detailEnd})`, summary.basePay, 8),
-      str(`G${subtotalRow}`, `${summary.regularHours}h base + ${summary.overtimeHours}h overtime`, 4),
+      formula(`D${subtotalRow}`, `SUM(D${detailStart}:D${detailEnd})`, summary.totalClasses, 14),
+      formula(`E${subtotalRow}`, `SUM(E${detailStart}:E${detailEnd})`, summary.totalHours, 7),
+      num(`F${subtotalRow}`, month.hourlyRate, 8),
+      formula(`G${subtotalRow}`, `SUM(G${detailStart}:G${detailEnd})`, summary.basePay, 8),
+      str(`H${subtotalRow}`, `${summary.regularHours}h base + ${summary.overtimeHours}h overtime`, 4),
     ], 24));
     detailRows.push(row(overtimeRow, [
       str(`A${overtimeRow}`, `OVERTIME ADJUSTMENT (>${summary.overtimeThresholdHours} hrs)`, 3), str(`B${overtimeRow}`, '', 4), str(`C${overtimeRow}`, '', 4),
-      formula(`D${overtimeRow}`, `MAX(0,D${subtotalRow}-${summary.overtimeThresholdHours})`, summary.overtimeHours, 7),
-      num(`E${overtimeRow}`, summary.overtimeDeltaRate, 8),
-      formula(`F${overtimeRow}`, `ROUND(D${overtimeRow}*E${overtimeRow},2)`, summary.overtimeBonus, 8),
-      str(`G${overtimeRow}`, `Overtime rate $${summary.overtimeHourlyRate.toFixed(2)}/hr`, 4),
+      str(`D${overtimeRow}`, '', 4),
+      formula(`E${overtimeRow}`, `MAX(0,E${subtotalRow}-${summary.overtimeThresholdHours})`, summary.overtimeHours, 7),
+      num(`F${overtimeRow}`, summary.overtimeDeltaRate, 8),
+      formula(`G${overtimeRow}`, `ROUND(E${overtimeRow}*F${overtimeRow},2)`, summary.overtimeBonus, 8),
+      str(`H${overtimeRow}`, `Overtime rate $${summary.overtimeHourlyRate.toFixed(2)}/hr`, 4),
     ], 24));
     detailRows.push(row(totalRow, [
       str(`A${totalRow}`, 'MONTHLY TOTAL', 9), str(`B${totalRow}`, '', 9), str(`C${totalRow}`, '', 9),
-      formula(`D${totalRow}`, `D${subtotalRow}`, summary.totalHours, 13),
-      str(`E${totalRow}`, '', 9),
-      formula(`F${totalRow}`, `MAX(0,F${subtotalRow}+F${overtimeRow})`, summary.totalPay, 10),
-      str(`G${totalRow}`, '', 9),
+      formula(`D${totalRow}`, `D${subtotalRow}`, summary.totalClasses, 15),
+      formula(`E${totalRow}`, `E${subtotalRow}`, summary.totalHours, 13),
+      str(`F${totalRow}`, '', 9),
+      formula(`G${totalRow}`, `MAX(0,G${subtotalRow}+G${overtimeRow})`, summary.totalPay, 10),
+      str(`H${totalRow}`, '', 9),
     ], 28));
     detailMerges.push(`A${subtotalRow}:C${subtotalRow}`, `A${overtimeRow}:C${overtimeRow}`, `A${totalRow}:C${totalRow}`);
   } else {
-    detailRows.push(row(totalRow, [str(`A${totalRow}`, 'MONTHLY TOTAL', 9), str(`B${totalRow}`, '', 9), str(`C${totalRow}`, '', 9), formula(`D${totalRow}`, `SUM(D${detailStart}:D${detailEnd})`, summary.totalHours, 13), str(`E${totalRow}`, '', 9), formula(`F${totalRow}`, `SUM(F${detailStart}:F${detailEnd})`, summary.totalPay, 10), str(`G${totalRow}`, '', 9)], 28));
+    detailRows.push(row(totalRow, [str(`A${totalRow}`, 'MONTHLY TOTAL', 9), str(`B${totalRow}`, '', 9), str(`C${totalRow}`, '', 9), formula(`D${totalRow}`, `SUM(D${detailStart}:D${detailEnd})`, summary.totalClasses, 15), formula(`E${totalRow}`, `SUM(E${detailStart}:E${detailEnd})`, summary.totalHours, 13), str(`F${totalRow}`, '', 9), formula(`G${totalRow}`, `SUM(G${detailStart}:G${detailEnd})`, summary.totalPay, 10), str(`H${totalRow}`, '', 9)], 28));
     detailMerges.push(`A${totalRow}:C${totalRow}`);
   }
 
@@ -95,8 +99,8 @@ export function buildMonthXlsxBytes(month, displayName = 'Teacher', chartPngByte
   return buildWorkbook({
     title: `${BRAND.appName} - ${formatMonthKey(month.monthKey)}`,
     sheets: [
-      sheetDef('Summary', summaryRows, { cols: [22, 24, 5, 22, 26, 14], merges: ['A1:F1', 'A2:F2', hasOvertime ? 'A10:F10' : 'A8:F8'] }),
-      sheetDef('Daily Details', detailRows, { cols: [8, 15, 36, 13, 16, 16, 42], merges: detailMerges, freezeRows: 3 }),
+      sheetDef('Summary', summaryRows, { cols: [22, 24, 5, 22, 26, 14], merges: ['A1:F1', 'A2:F2', hasOvertime ? 'A11:F11' : 'A9:F9'] }),
+      sheetDef('Daily Details', detailRows, { cols: [8, 15, 34, 11, 13, 16, 16, 40], merges: detailMerges, freezeRows: 3 }),
       sheetDef('Analytics', analyticsRows, { cols: [18, 18, 18, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16], drawing: chartPngBytes ? 1 : 0, freezeRows: 3 }),
     ],
     chartPngBytes,
@@ -106,22 +110,22 @@ export function buildMonthXlsxBytes(month, displayName = 'Teacher', chartPngByte
 export function buildYearXlsxBytes(database, year, displayName = 'Teacher', chartPngBytes = null) {
   const months = getMonthKeysForYear(year).map((monthKey) => {
     const month = database.months?.[monthKey];
-    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
+    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalClasses: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
     return { monthKey, month, summary };
   });
-  const totals = months.reduce((a,m)=>({days:a.days+m.summary.activeDays,hours:a.hours+m.summary.totalHours,pay:a.pay+m.summary.totalPay}),{days:0,hours:0,pay:0});
+  const totals = months.reduce((a,m)=>({days:a.days+m.summary.activeDays,classes:a.classes+(m.summary.totalClasses||0),hours:a.hours+m.summary.totalHours,pay:a.pay+m.summary.totalPay}),{days:0,classes:0,hours:0,pay:0});
   const summaryRows = [
     row(1,[str('A1', BRAND.appName,1)],34), row(2,[str('A2','Annual Teaching Pay Report',2)],24),
     row(4,[str('A4','Teacher',3),str('B4',displayName,4),str('D4','Reporting Year',3),str('E4',String(year),4)]),
-    row(5,[str('A5','Teaching Days',3),num('B5',totals.days,7),str('D5','Total Hours',3),num('E5',totals.hours,7)]),
-    row(6,[str('A6','Total Earnings',3),num('B6',totals.pay,8)]),
+    row(5,[str('A5','Teaching Days',3),num('B5',totals.days,14),str('D5','Total Classes',3),num('E5',totals.classes,14)]),
+    row(6,[str('A6','Total Hours',3),num('B6',totals.hours,7),str('D6','Total Earnings',3),num('E6',totals.pay,8)]),
   ];
   const dataStart=4, dataEnd=15, totalRow=17;
-  const monthlyRows=[row(1,[str('A1',`${BRAND.appName} - ${year}`,1)],32),row(3,['No.','Month','Teaching Days','Total Hours','Average / Day','Hourly Rate','Total Pay'].map((v,i)=>str(`${col(i+1)}3`,v,5)),28)];
-  months.forEach((m,index)=>{const r=dataStart+index;monthlyRows.push(row(r,[num(`A${r}`,index+1,6),str(`B${r}`,formatMonthKey(m.monthKey),6),num(`C${r}`,m.summary.activeDays,7),num(`D${r}`,m.summary.totalHours,7),num(`E${r}`,m.summary.averageHours,7),num(`F${r}`,m.month?.hourlyRate??database.settings?.defaultHourlyRate??10,8),num(`G${r}`,m.summary.totalPay,8)]));});
-  monthlyRows.push(row(totalRow,[str(`A${totalRow}`,`TOTAL ${year}`,9),str(`B${totalRow}`,'',9),formula(`C${totalRow}`,`SUM(C${dataStart}:C${dataEnd})`,totals.days,9),formula(`D${totalRow}`,`SUM(D${dataStart}:D${dataEnd})`,totals.hours,13),str(`E${totalRow}`,'',9),str(`F${totalRow}`,'',9),formula(`G${totalRow}`,`SUM(G${dataStart}:G${dataEnd})`,totals.pay,10)],28));
+  const monthlyRows=[row(1,[str('A1',`${BRAND.appName} - ${year}`,1)],32),row(3,['No.','Month','Teaching Days','Total Classes','Total Hours','Average / Day','Hourly Rate','Total Pay'].map((v,i)=>str(`${col(i+1)}3`,v,5)),28)];
+  months.forEach((m,index)=>{const r=dataStart+index;monthlyRows.push(row(r,[num(`A${r}`,index+1,6),str(`B${r}`,formatMonthKey(m.monthKey),6),num(`C${r}`,m.summary.activeDays,14),num(`D${r}`,m.summary.totalClasses||0,14),num(`E${r}`,m.summary.totalHours,7),num(`F${r}`,m.summary.averageHours,7),num(`G${r}`,m.month?.hourlyRate??database.settings?.defaultHourlyRate??10,8),num(`H${r}`,m.summary.totalPay,8)]));});
+  monthlyRows.push(row(totalRow,[str(`A${totalRow}`,`TOTAL ${year}`,9),str(`B${totalRow}`,'',9),formula(`C${totalRow}`,`SUM(C${dataStart}:C${dataEnd})`,totals.days,15),formula(`D${totalRow}`,`SUM(D${dataStart}:D${dataEnd})`,totals.classes,15),formula(`E${totalRow}`,`SUM(E${dataStart}:E${dataEnd})`,totals.hours,13),str(`F${totalRow}`,'',9),str(`G${totalRow}`,'',9),formula(`H${totalRow}`,`SUM(H${dataStart}:H${dataEnd})`,totals.pay,10)],28));
   const analytics=yearAnalytics(database,year);const analyticsRows=[row(1,[str('A1','Annual Analytics',1)],32),row(3,[str('A3','Month',5),str('B3','Teaching Hours',5),str('C3','Earnings',5)],26),...analytics.labels.map((label,index)=>row(4+index,[str(`A${4+index}`,label,6),num(`B${4+index}`,analytics.hours[index],7),num(`C${4+index}`,analytics.pay[index],8)]))];
-  return buildWorkbook({title:`${BRAND.appName} - ${year}`,sheets:[sheetDef('Summary',summaryRows,{cols:[22,24,5,22,26,14],merges:['A1:F1','A2:F2']}),sheetDef('Monthly Breakdown',monthlyRows,{cols:[8,24,18,18,18,18,20],merges:['A1:G1', `A${totalRow}:B${totalRow}`],freezeRows:3}),sheetDef('Analytics',analyticsRows,{cols:[18,18,18,3,16,16,16,16,16,16,16,16,16],drawing:chartPngBytes?1:0,freezeRows:3})],chartPngBytes});
+  return buildWorkbook({title:`${BRAND.appName} - ${year}`,sheets:[sheetDef('Summary',summaryRows,{cols:[22,24,5,22,26,14],merges:['A1:F1','A2:F2']}),sheetDef('Monthly Breakdown',monthlyRows,{cols:[8,22,16,16,16,16,16,18],merges:['A1:H1', `A${totalRow}:B${totalRow}`],freezeRows:3}),sheetDef('Analytics',analyticsRows,{cols:[18,18,18,3,16,16,16,16,16,16,16,16,16],drawing:chartPngBytes?1:0,freezeRows:3})],chartPngBytes});
 }
 
 function buildWorkbook({ title, sheets, chartPngBytes }) {
@@ -189,7 +193,7 @@ function cellXml(cell) {
   return `<c r="${cell.ref}" t="inlineStr"${s}><is><t xml:space="preserve">${xml(cell.value)}</t></is></c>`;
 }
 
-function stylesXml(){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="$#,##0.00;[Red]-$#,##0.00"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Aptos"/><color rgb="FF182033"/></font><font><b/><sz val="20"/><name val="Aptos Display"/><color rgb="FF182033"/></font><font><b/><sz val="12"/><name val="Aptos"/><color rgb="FFFFFFFF"/></font><font><b/><sz val="10"/><name val="Aptos"/><color rgb="FF3451D1"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3451D1"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F9FD"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFDDE3EE"/></left><right style="thin"><color rgb="FFDDE3EE"/></right><top style="thin"><color rgb="FFDDE3EE"/></top><bottom style="thin"><color rgb="FFDDE3EE"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="14"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="165" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="164" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;}
+function stylesXml(){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="$#,##0.00;[Red]-$#,##0.00"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Aptos"/><color rgb="FF182033"/></font><font><b/><sz val="20"/><name val="Aptos Display"/><color rgb="FF182033"/></font><font><b/><sz val="12"/><name val="Aptos"/><color rgb="FFFFFFFF"/></font><font><b/><sz val="10"/><name val="Aptos"/><color rgb="FF3451D1"/></font></fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF3451D1"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF7F9FD"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFDDE3EE"/></left><right style="thin"><color rgb="FFDDE3EE"/></right><top style="thin"><color rgb="FFDDE3EE"/></top><bottom style="thin"><color rgb="FFDDE3EE"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment vertical="top"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="165" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="164" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="166" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;}
 function workbookXml(sheets){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xmlAttr(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1" forceFullCalc="1"/></workbook>`;}
 function workbookRelsXml(count){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${Array.from({length:count},(_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${count+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;}
 function rootRelsXml(){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`;}

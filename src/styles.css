@@ -58,8 +58,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .month-switcher input { height: 36px; min-width: 152px; border: 0; outline: none; font-weight: 700; color: var(--text); background: transparent; }
 .year-switcher strong { min-width: 68px; text-align: center; font-size: 18px; }
 
-.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
-.yearly-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.yearly-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .summary-card { min-height: 126px; display: flex; gap: 14px; padding: 20px; border: 1px solid var(--border); border-radius: 18px; background: rgba(255,255,255,.96); box-shadow: 0 8px 26px rgba(29,41,78,.05); }
 .summary-icon { flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; color: var(--primary); background: var(--primary-soft); }
 .summary-card p { margin: 1px 0 7px; color: var(--muted); font-size: 12px; font-weight: 700; }
@@ -95,10 +95,13 @@ th, td { border-bottom: 1px solid #e7e9f0; padding: 10px 12px; vertical-align: m
 .entry-table tbody tr:hover, .year-table tbody tr:hover { background: #fbfcff; }
 .entry-table tbody tr:last-child td, .year-table tbody tr:last-child td { border-bottom: 0; }
 .date-column { width: 78px; text-align: center; }
+.classes-column { width: 82px; text-align: center; }
 .hours-column { width: 110px; }
 .rate-column { width: 118px; }
 .amount-column { width: 130px; }
 .date-cell { padding-top: 13px; text-align: center; }
+.classes-cell { padding-top: 19px; text-align: center; font-weight: 700; color: #364152; }
+.classes-total-cell { text-align: center; }
 .date-cell span { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 9px; color: #4c566b; background: #f2f4f8; font-weight: 800; }
 .table-input { width: 100%; min-width: 160px; height: 38px; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; color: var(--text); background: transparent; outline: none; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
 .table-input:hover { border-color: #e4e7ee; background: white; }
@@ -184,8 +187,7 @@ tfoot tr.hidden { display: none; }
   .main-nav.open { display: flex; }
   .main-nav button { justify-content: flex-start; }
   .mobile-menu-button { display: grid; }
-  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .yearly-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .summary-grid, .yearly-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {

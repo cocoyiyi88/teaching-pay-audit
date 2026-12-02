@@ -1,5 +1,5 @@
 import { BRAND, BRAND_TITLE } from '../brand.js';
-import { calculatePay, summarizeMonth } from './calculations.js';
+import { calculatePay, countEntryClasses, summarizeMonth } from './calculations.js';
 import { formatMonthKey, getMonthKeysForYear } from './date.js';
 
 function download(content, type, filename) {
@@ -50,11 +50,12 @@ export function exportMonthCsv(month, displayName = 'Teacher') {
       : []),
     ['Generated on', generatedAt()],
     [],
-    ['No.', 'Date', 'Class', 'Hours', 'Hourly Rate (USD)', 'Amount (USD)', 'Notes'],
+    ['No.', 'Date', 'Class', 'Classes', 'Hours', 'Hourly Rate (USD)', 'Amount (USD)', 'Notes'],
     ...entries.map((entry, index) => [
       index + 1,
       `${month.monthKey}-${String(entry.day).padStart(2, '0')}`,
       entry.className,
+      countEntryClasses(entry.className),
       entry.hours,
       month.hourlyRate,
       calculatePay(entry.hours, month.hourlyRate),
@@ -63,10 +64,10 @@ export function exportMonthCsv(month, displayName = 'Teacher') {
   ];
   rows.push([]);
   if (summary.overtimeHours > 0) {
-    rows.push(['BASE SUBTOTAL', '', '', summary.totalHours, month.hourlyRate, summary.basePay, `${summary.regularHours} regular + ${summary.overtimeHours} overtime hrs`]);
-    rows.push(['OVERTIME ADJUSTMENT', '', '', summary.overtimeHours, summary.overtimeDeltaRate, summary.overtimeBonus, `Above ${summary.overtimeThresholdHours} hrs at ${summary.overtimeHourlyRate} USD/hr`]);
+    rows.push(['BASE SUBTOTAL', '', '', summary.totalClasses, summary.totalHours, month.hourlyRate, summary.basePay, `${summary.regularHours} regular + ${summary.overtimeHours} overtime hrs`]);
+    rows.push(['OVERTIME ADJUSTMENT', '', '', '', summary.overtimeHours, summary.overtimeDeltaRate, summary.overtimeBonus, `Above ${summary.overtimeThresholdHours} hrs at ${summary.overtimeHourlyRate} USD/hr`]);
   }
-  rows.push(['MONTHLY TOTAL', '', '', summary.totalHours, '', summary.totalPay, `${summary.activeDays} teaching days`]);
+  rows.push(['MONTHLY TOTAL', '', '', summary.totalClasses, summary.totalHours, '', summary.totalPay, `${summary.activeDays} teaching days`]);
   download(csv(rows), 'text/csv;charset=utf-8', `${BRAND.slug}-monthly-${month.monthKey}.csv`);
 }
 
@@ -77,21 +78,24 @@ export function exportYearCsv(database, year, displayName = 'Teacher') {
     ['Reporting year', year],
     ['Generated on', generatedAt()],
     [],
-    ['No.', 'Month', 'Teaching Days', 'Total Hours', 'Average Hours/Day', 'Hourly Rate (USD)', 'Total Pay (USD)'],
+    ['No.', 'Month', 'Teaching Days', 'Total Classes', 'Total Hours', 'Average Hours/Day', 'Hourly Rate (USD)', 'Total Pay (USD)'],
   ];
   let totalDays = 0;
+  let totalClasses = 0;
   let totalHours = 0;
   let totalPay = 0;
   getMonthKeysForYear(year).forEach((monthKey, index) => {
     const month = database.months[monthKey];
-    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
+    const summary = month ? summarizeMonth(month) : { activeDays: 0, totalClasses: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
     totalDays += summary.activeDays;
+    totalClasses += summary.totalClasses || 0;
     totalHours += summary.totalHours;
     totalPay += summary.totalPay;
     rows.push([
       index + 1,
       formatMonthKey(monthKey),
       summary.activeDays,
+      summary.totalClasses || 0,
       summary.totalHours,
       summary.averageHours,
       month?.hourlyRate ?? database.settings.defaultHourlyRate,
@@ -99,7 +103,7 @@ export function exportYearCsv(database, year, displayName = 'Teacher') {
     ]);
   });
   rows.push([]);
-  rows.push([`TOTAL ${year}`, '', totalDays, Math.round(totalHours * 100) / 100, '', '', Math.round(totalPay * 100) / 100]);
+  rows.push([`TOTAL ${year}`, '', totalDays, totalClasses, Math.round(totalHours * 100) / 100, '', '', Math.round(totalPay * 100) / 100]);
   download(csv(rows), 'text/csv;charset=utf-8', `${BRAND.slug}-annual-${year}.csv`);
 }
 

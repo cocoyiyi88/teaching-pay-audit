@@ -161,7 +161,8 @@ test('PDF and XLSX reports include Option A Base Subtotal, Overtime Adjustment, 
   const xlsxText = latin1(buildMonthXlsxBytes(month, 'Ipul', null));
   assert.match(xlsxText, /BASE SUBTOTAL/);
   assert.match(xlsxText, /OVERTIME ADJUSTMENT/);
-  assert.match(xlsxText, /MAX\(0,D28-100\)/);
-  assert.match(xlsxText, /ROUND\(D29\*E29,2\)/);
+  assert.match(xlsxText, /MAX\(0,E28-100\)/);
+  assert.match(xlsxText, /ROUND\(E29\*F29,2\)/);
   assert.match(xlsxText, /<v>1180<\/v>/);
+  assert.equal(summarizeMonth(month).totalClasses, 23);
 });

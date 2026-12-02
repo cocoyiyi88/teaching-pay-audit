@@ -1,5 +1,5 @@
 import { BRAND, BRAND_TITLE } from '../brand.js';
-import { calculatePay, formatCurrency, formatHours, summarizeMonth } from './calculations.js';
+import { calculatePay, countEntryClasses, formatCurrency, formatHours, summarizeMonth } from './calculations.js';
 import { formatMonthKey, getMonthKeysForYear } from './date.js';
 import { PdfDocument, PDF_PAGE, downloadPdf, wrapText } from './pdf-core.js';
 import { BRAND_MARK_JPEG } from './brand-art.js';
@@ -20,23 +20,25 @@ const COLORS = Object.freeze({
 });
 
 const MONTHLY_COLUMNS = Object.freeze([
-  { key: 'number', label: 'No.', width: 28, align: 'center' },
-  { key: 'date', label: 'Date', width: 34, align: 'center' },
-  { key: 'className', label: 'Class', width: 125, align: 'left' },
-  { key: 'hours', label: 'Hours', width: 43, align: 'right' },
-  { key: 'rate', label: 'Rate', width: 55, align: 'right' },
-  { key: 'amount', label: 'Amount', width: 61, align: 'right' },
-  { key: 'notes', label: 'Notes', width: 165, align: 'left' },
+  { key: 'number', label: 'No.', width: 24, align: 'center' },
+  { key: 'date', label: 'Date', width: 28, align: 'center' },
+  { key: 'className', label: 'Class', width: 118, align: 'left' },
+  { key: 'classes', label: 'Classes', width: 40, align: 'right' },
+  { key: 'hours', label: 'Hours', width: 38, align: 'right' },
+  { key: 'rate', label: 'Rate', width: 50, align: 'right' },
+  { key: 'amount', label: 'Amount', width: 58, align: 'right' },
+  { key: 'notes', label: 'Notes', width: 155, align: 'left' },
 ]);
 
 const YEARLY_COLUMNS = Object.freeze([
-  { key: 'number', label: 'No.', width: 34, align: 'center' },
-  { key: 'month', label: 'Month', width: 175, align: 'left' },
-  { key: 'days', label: 'Teaching Days', width: 105, align: 'right' },
-  { key: 'hours', label: 'Total Hours', width: 100, align: 'right' },
-  { key: 'average', label: 'Average / Day', width: 108, align: 'right' },
-  { key: 'rate', label: 'Hourly Rate', width: 110, align: 'right' },
-  { key: 'pay', label: 'Total Pay', width: 126, align: 'right' },
+  { key: 'number', label: 'No.', width: 32, align: 'center' },
+  { key: 'month', label: 'Month', width: 158, align: 'left' },
+  { key: 'days', label: 'Teaching Days', width: 88, align: 'right' },
+  { key: 'classes', label: 'Total Classes', width: 86, align: 'right' },
+  { key: 'hours', label: 'Total Hours', width: 88, align: 'right' },
+  { key: 'average', label: 'Average / Day', width: 92, align: 'right' },
+  { key: 'rate', label: 'Hourly Rate', width: 98, align: 'right' },
+  { key: 'pay', label: 'Total Pay', width: 116, align: 'right' },
 ]);
 
 export function exportMonthPdf(month, teacherName) {
@@ -82,6 +84,7 @@ export function createMonthReportModel(month, teacherName, generatedAt = new Dat
       number: String(index + 1),
       date: String(entry.day),
       className: String(entry.className || '-'),
+      classes: String(countEntryClasses(entry.className) || '-'),
       hours: formatHours(entry.hours),
       rate: formatCurrency(month.hourlyRate),
       amount: formatCurrency(calculatePay(entry.hours, month.hourlyRate)),
@@ -108,6 +111,7 @@ export function createYearReportModel(database, year, teacherName = 'Teacher', g
       number: String(index + 1),
       month: formatMonthKey(monthKey),
       days: String(summary.activeDays),
+      classes: String(summary.totalClasses || 0),
       hours: formatHours(summary.totalHours),
       average: formatHours(summary.averageHours),
       rate: formatCurrency(month?.hourlyRate ?? database.settings?.defaultHourlyRate ?? 10),
@@ -117,11 +121,12 @@ export function createYearReportModel(database, year, teacherName = 'Teacher', g
   });
   const totals = months.reduce((accumulator, item) => {
     accumulator.activeDays += item.summary.activeDays;
+    accumulator.totalClasses += item.summary.totalClasses || 0;
     accumulator.totalHours += item.summary.totalHours;
     accumulator.totalPay += item.summary.totalPay;
     if (item.summary.totalHours > 0) accumulator.activeMonths += 1;
     return accumulator;
-  }, { activeDays: 0, totalHours: 0, totalPay: 0, activeMonths: 0 });
+  }, { activeDays: 0, totalClasses: 0, totalHours: 0, totalPay: 0, activeMonths: 0 });
   totals.totalHours = round2(totals.totalHours);
   totals.totalPay = round2(totals.totalPay);
   const bestMonth = months.reduce((best, item) => item.summary.totalPay > best.summary.totalPay ? item : best, months[0]);
@@ -161,22 +166,24 @@ function getMonthlyColumns(entries, usableWidth = 511) {
   const shortNotes = entries.every((entry) => !String(entry.notes || '').includes('\n') && String(entry.notes || '').length <= 24);
   const base = shortNotes
     ? [
-      { key: 'number', label: 'No.', width: 24, align: 'center' },
-      { key: 'date', label: 'Date', width: 28, align: 'center' },
-      { key: 'className', label: 'Class', width: 218, align: 'left' },
-      { key: 'hours', label: 'Hours', width: 38, align: 'right' },
-      { key: 'rate', label: 'Rate', width: 50, align: 'right' },
-      { key: 'amount', label: 'Amount', width: 58, align: 'right' },
-      { key: 'notes', label: 'Notes', width: 95, align: 'left' },
+      { key: 'number', label: 'No.', width: 22, align: 'center' },
+      { key: 'date', label: 'Date', width: 26, align: 'center' },
+      { key: 'className', label: 'Class', width: 202, align: 'left' },
+      { key: 'classes', label: 'Classes', width: 40, align: 'right' },
+      { key: 'hours', label: 'Hours', width: 36, align: 'right' },
+      { key: 'rate', label: 'Rate', width: 48, align: 'right' },
+      { key: 'amount', label: 'Amount', width: 56, align: 'right' },
+      { key: 'notes', label: 'Notes', width: 81, align: 'left' },
     ]
     : [
-      { key: 'number', label: 'No.', width: 26, align: 'center' },
-      { key: 'date', label: 'Date', width: 30, align: 'center' },
-      { key: 'className', label: 'Class', width: 150, align: 'left' },
-      { key: 'hours', label: 'Hours', width: 40, align: 'right' },
-      { key: 'rate', label: 'Rate', width: 52, align: 'right' },
-      { key: 'amount', label: 'Amount', width: 58, align: 'right' },
-      { key: 'notes', label: 'Notes', width: 155, align: 'left' },
+      { key: 'number', label: 'No.', width: 24, align: 'center' },
+      { key: 'date', label: 'Date', width: 28, align: 'center' },
+      { key: 'className', label: 'Class', width: 138, align: 'left' },
+      { key: 'classes', label: 'Classes', width: 40, align: 'right' },
+      { key: 'hours', label: 'Hours', width: 38, align: 'right' },
+      { key: 'rate', label: 'Rate', width: 50, align: 'right' },
+      { key: 'amount', label: 'Amount', width: 56, align: 'right' },
+      { key: 'notes', label: 'Notes', width: 137, align: 'left' },
     ];
   const baseTotal = totalWidth(base);
   const extra = usableWidth - baseTotal;
@@ -331,6 +338,7 @@ function renderMonthReport(document, model, brandMark) {
               number: isFirstSlice ? layout.lines.number : [''],
               date: isFirstSlice ? layout.lines.date : [''],
               className: layout.lines.className.slice(cursor, nextCursor),
+              classes: isFirstSlice ? layout.lines.classes : [''],
               hours: isFirstSlice ? layout.lines.hours : [''],
               rate: isFirstSlice ? layout.lines.rate : [''],
               amount: isFirstSlice ? layout.lines.amount : [''],
@@ -358,6 +366,7 @@ function renderMonthReport(document, model, brandMark) {
     const s = model.summary;
     drawMonthlySummaryBand(page, columns, {
       label: `BASE SUBTOTAL (${formatHours(s.totalHours)} hrs x ${formatCurrency(model.hourlyRate)})`,
+      classes: String(s.totalClasses),
       hours: formatHours(s.totalHours),
       rate: formatCurrency(model.hourlyRate),
       amount: formatCurrency(s.basePay),
@@ -370,6 +379,7 @@ function renderMonthReport(document, model, brandMark) {
     y -= density.breakdownHeight;
     drawMonthlySummaryBand(page, columns, {
       label: `OVERTIME ADJUSTMENT (${formatHours(s.overtimeHours)}h > ${formatHours(s.overtimeThresholdHours)}h)`,
+      classes: '',
       hours: `+${formatHours(s.overtimeHours)}`,
       rate: formatSignedCurrency(s.overtimeDeltaRate),
       amount: formatSignedCurrency(s.overtimeBonus),
@@ -418,6 +428,7 @@ function renderYearReport(document, model, brandMark) {
     number: '',
     month: `TOTAL ${model.year}`,
     days: String(model.totals.activeDays),
+    classes: String(model.totals.totalClasses),
     hours: formatHours(model.totals.totalHours),
     average: '',
     rate: '',
@@ -491,7 +502,7 @@ function drawMonthlyIntroduction(page, model, margin, y) {
   const sectionY = cardsTop - 84;
   page.text('TEACHING ACTIVITY DETAILS', margin, sectionY, { size: 7.2, bold: true, color: COLORS.primary });
   page.text('Daily Hours and Earnings', margin, sectionY - 16, { size: 12, bold: true, color: COLORS.ink });
-  page.text(`${model.entries.length} ${model.entries.length === 1 ? 'entry' : 'entries'}`, page.width - margin, sectionY - 14, { size: 7.2, bold: true, color: COLORS.primaryDark, align: 'right' });
+  page.text(`${model.entries.length} ${model.entries.length === 1 ? 'entry' : 'entries'} · ${model.summary.totalClasses} ${model.summary.totalClasses === 1 ? 'class' : 'classes'}`, page.width - margin, sectionY - 14, { size: 7.2, bold: true, color: COLORS.primaryDark, align: 'right' });
   return sectionY - 27;
 }
 
@@ -609,10 +620,11 @@ function formatSignedCurrency(value) {
 function drawMonthlySummaryBand(page, columns, band, x, topY, height, fontSize = 7.4, padding = 6) {
   const cells = [
     { width: columns[0].width + columns[1].width + columns[2].width, value: band.label, align: 'left', bold: true, color: band.textColor },
-    { width: columns[3].width, value: band.hours, align: 'right', bold: true, color: band.textColor },
-    { width: columns[4].width, value: band.rate, align: 'right', bold: false, color: band.textColor },
-    { width: columns[5].width, value: band.amount, align: 'right', bold: true, color: band.amountColor },
-    { width: columns[6].width, value: band.notes, align: 'left', bold: false, color: band.textColor },
+    { width: columns[3].width, value: band.classes || '', align: 'right', bold: true, color: band.textColor },
+    { width: columns[4].width, value: band.hours, align: 'right', bold: true, color: band.textColor },
+    { width: columns[5].width, value: band.rate, align: 'right', bold: false, color: band.textColor },
+    { width: columns[6].width, value: band.amount, align: 'right', bold: true, color: band.amountColor },
+    { width: columns[7].width, value: band.notes, align: 'left', bold: false, color: band.textColor },
   ];
   const width = cells.reduce((total, cell) => total + cell.width, 0);
   const bottomY = topY - height;
@@ -629,10 +641,11 @@ function drawMonthlySummaryBand(page, columns, band, x, topY, height, fontSize =
 function drawMonthlyTotal(page, columns, model, x, topY, height, fontSize = 8.2, padding = 7) {
   const cells = [
     { width: columns[0].width + columns[1].width + columns[2].width, value: 'MONTHLY TOTAL', align: 'left' },
-    { width: columns[3].width, value: formatHours(model.summary.totalHours), align: 'right' },
-    { width: columns[4].width, value: '', align: 'right' },
-    { width: columns[5].width, value: formatCurrency(model.summary.totalPay), align: 'right' },
-    { width: columns[6].width, value: '', align: 'left' },
+    { width: columns[3].width, value: String(model.summary.totalClasses), align: 'right' },
+    { width: columns[4].width, value: formatHours(model.summary.totalHours), align: 'right' },
+    { width: columns[5].width, value: '', align: 'right' },
+    { width: columns[6].width, value: formatCurrency(model.summary.totalPay), align: 'right' },
+    { width: columns[7].width, value: '', align: 'left' },
   ];
   const width = cells.reduce((total, cell) => total + cell.width, 0);
   const bottomY = topY - height;
@@ -673,7 +686,7 @@ function drawAnnualInsights(page, model, margin, topY) {
   const cardTop = topY - 17;
   const bestMonthText = model.bestMonth.summary.totalPay > 0 ? model.bestMonth.month : '-';
   const bestMonthDetail = model.bestMonth.summary.totalPay > 0
-    ? `${formatHours(model.bestMonth.summary.totalHours)} hours - ${formatCurrency(model.bestMonth.summary.totalPay)}`
+    ? `${model.bestMonth.summary.totalClasses || 0} classes - ${formatHours(model.bestMonth.summary.totalHours)} hrs - ${formatCurrency(model.bestMonth.summary.totalPay)}`
     : 'No teaching activity recorded.';
   const cards = [
     ['Highest-Earning Month', bestMonthText, bestMonthDetail],
@@ -710,6 +723,7 @@ function layoutMonthlyRow(row, columns = MONTHLY_COLUMNS, density = MONTHLY_STYL
     number: [row.number],
     date: [row.date],
     className: wrapText(row.className, available.className, fontSize, false),
+    classes: [row.classes],
     hours: [row.hours],
     rate: [row.rate],
     amount: [row.amount],
@@ -745,7 +759,7 @@ function hasReportContent(entry) {
 }
 
 function emptySummary(monthKey) {
-  return { monthKey, activeDays: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
+  return { monthKey, activeDays: 0, totalClasses: 0, averageClasses: 0, totalHours: 0, averageHours: 0, totalPay: 0 };
 }
 
 function formatGeneratedAt(date) {

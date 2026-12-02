@@ -1,5 +1,5 @@
 import { BRAND } from './brand.js';
-import { calculatePay, formatCurrency, formatHours, normalizeHours, summarizeMonth, validateEntry } from './lib/calculations.js';
+import { calculatePay, countEntryClasses, formatCurrency, formatHours, normalizeHours, summarizeMonth, validateEntry } from './lib/calculations.js';
 import { createDatabase, createMonth, ensureMonth, markMonthEdited, markSettingsEdited, mergeDatabases, sanitizeDatabase } from './lib/database.js';
 import { formatMonthKey, getMonthKeysForYear, getYear, shiftMonth, toMonthKey } from './lib/date.js';
 import { exportBackup, exportMonthCsv, exportYearCsv, readBackup } from './lib/export.js';
@@ -1229,6 +1229,7 @@ function renderMonthly() {
     </section>
     <section class="summary-grid">
       ${summaryCard('calendar', 'Teaching Days', String(summary.activeDays), 'days recorded', 'summary-days')}
+      ${summaryCard('book', 'Total Classes', String(summary.totalClasses), `Average ${formatHours(summary.averageClasses)} classes/day`, 'summary-classes', 'summary-classes-helper')}
       ${summaryCard('clock', 'Total Hours', `<span id="summary-hours">${formatHours(summary.totalHours)} hours</span><em id="summary-overtime-pill" class="overtime-pill${hasOvertimeBonus ? '' : ' hidden'}">+${formatHours(summary.overtimeHours)}h OT</em>`, `Average ${formatHours(summary.averageHours)} hours/day`, '', 'summary-hours-helper')}
       ${summaryCard('money', 'Total Pay', formatCurrency(summary.totalPay), summaryPayHelper(month, summary), 'summary-pay', 'summary-pay-helper')}
     </section>
@@ -1245,11 +1246,12 @@ function renderMonthly() {
         <button class="button secondary compact" data-action="export-month-png">${icon('image', 17)} PNG</button>
         <button class="button secondary compact" data-action="export-month-pdf">${icon('pdf', 17)} PDF</button>
       </div></div>
-      <div class="table-wrapper"><table class="entry-table"><thead><tr><th class="date-column">Date</th><th>Class</th><th class="hours-column">Hours</th><th class="rate-column">Rate</th><th class="amount-column">Amount</th><th>Notes</th></tr></thead><tbody>
+      <div class="table-wrapper"><table class="entry-table"><thead><tr><th class="date-column">Date</th><th>Class</th><th class="classes-column">Classes</th><th class="hours-column">Hours</th><th class="rate-column">Rate</th><th class="amount-column">Amount</th><th>Notes</th></tr></thead><tbody>
         ${Object.values(month.entries).map(renderEntryRow).join('')}
       </tbody><tfoot>
         <tr id="footer-subtotal-row" class="subtotal-row${hasOvertimeBonus ? '' : ' hidden'}">
           <td colspan="2" id="footer-subtotal-label">BASE SUBTOTAL (${formatHours(summary.totalHours)} hrs × ${formatCurrency(month.hourlyRate)})</td>
+          <td id="footer-subtotal-classes" class="classes-total-cell">${summary.totalClasses}</td>
           <td id="footer-subtotal-hours">${formatHours(summary.totalHours)}</td>
           <td id="footer-subtotal-rate">${formatCurrency(month.hourlyRate)}</td>
           <td id="footer-subtotal-pay">${formatCurrency(summary.basePay)}</td>
@@ -1257,12 +1259,13 @@ function renderMonthly() {
         </tr>
         <tr id="footer-overtime-row" class="overtime-row${hasOvertimeBonus ? '' : ' hidden'}">
           <td colspan="2" id="footer-overtime-label">OVERTIME ADJUSTMENT (${formatHours(summary.overtimeHours)}h &gt; ${formatHours(summary.overtimeThresholdHours)}h × ${formatSignedCurrency(summary.overtimeDeltaRate)})</td>
+          <td class="classes-total-cell"></td>
           <td id="footer-overtime-hours">+${formatHours(summary.overtimeHours)}</td>
           <td id="footer-overtime-rate">${formatSignedCurrency(summary.overtimeDeltaRate)}</td>
           <td id="footer-overtime-pay">${formatSignedCurrency(summary.overtimeBonus)}</td>
           <td id="footer-overtime-note">Overtime rate ${formatCurrency(summary.overtimeHourlyRate)}/hr</td>
         </tr>
-        <tr class="total-row"><td colspan="2">TOTAL ${formatMonthKey(state.monthKey).toUpperCase()}</td><td id="footer-hours">${formatHours(summary.totalHours)}</td><td></td><td id="footer-pay">${formatCurrency(summary.totalPay)}</td><td id="footer-days">${summary.activeDays} teaching days</td></tr>
+        <tr class="total-row"><td colspan="2">TOTAL ${formatMonthKey(state.monthKey).toUpperCase()}</td><td id="footer-classes" class="classes-total-cell">${summary.totalClasses}</td><td id="footer-hours">${formatHours(summary.totalHours)}</td><td></td><td id="footer-pay">${formatCurrency(summary.totalPay)}</td><td id="footer-days">${summary.activeDays} teaching days</td></tr>
       </tfoot></table></div>
     </section>`;
 }
@@ -1270,9 +1273,11 @@ function renderMonthly() {
 function renderEntryRow(entry) {
   const error = validateEntry(entry);
   const month = currentMonth();
+  const classCount = countEntryClasses(entry.className);
   return `<tr data-row="${entry.day}" class="${error ? 'invalid-row' : ''}">
     <td class="date-cell"><span>${entry.day}</span></td>
     <td class="multiline-editor-cell"><textarea class="table-input table-textarea class-textarea" data-day="${entry.day}" data-field="className" data-auto-grow="true" placeholder="Example: English A1&#10;Press Enter for another line" maxlength="500" rows="1" aria-label="Class for day ${entry.day}">${escapeHtml(entry.className)}</textarea><small data-error="${entry.day}">${escapeHtml(error)}</small></td>
+    <td class="classes-cell" data-classes="${entry.day}">${classCount || '-'}</td>
     <td><input class="table-input number-input" data-day="${entry.day}" data-field="hours" type="number" min="0" max="24" step="0.25" inputmode="decimal" value="${entry.hours || ''}" placeholder="0" aria-label="Hours for day ${entry.day}"></td>
     <td class="muted-cell" data-rate-cell="${entry.day}">${formatCurrency(month.hourlyRate)}</td>
     <td class="amount-cell" data-amount="${entry.day}">${formatCurrency(calculatePay(entry.hours, month.hourlyRate))}</td>
@@ -1283,15 +1288,20 @@ function renderEntryRow(entry) {
 function renderYearly() {
   const rows = getMonthKeysForYear(state.selectedYear).map((monthKey) => {
     const month = state.database.months[monthKey];
-    return month ? summarizeMonth(month) : { monthKey, activeDays: 0, totalHours: 0, totalPay: 0, averageHours: 0 };
+    return month ? summarizeMonth(month) : { monthKey, activeDays: 0, totalClasses: 0, totalHours: 0, totalPay: 0, averageHours: 0 };
   });
-  const total = rows.reduce((sum, row) => ({ days: sum.days + row.activeDays, hours: sum.hours + row.totalHours, pay: sum.pay + row.totalPay }), { days: 0, hours: 0, pay: 0 });
+  const total = rows.reduce((sum, row) => ({
+    days: sum.days + row.activeDays,
+    classes: sum.classes + (row.totalClasses || 0),
+    hours: sum.hours + row.totalHours,
+    pay: sum.pay + row.totalPay,
+  }), { days: 0, classes: 0, hours: 0, pay: 0 });
 
   return `<section class="page-title-row"><div><span class="eyebrow">ANNUAL SUMMARY</span><h2>${state.selectedYear} Overview</h2><p>Compare teaching hours and earnings across every month.</p></div><div class="year-switcher"><button data-action="previous-year">${icon('left', 19)}</button><strong>${state.selectedYear}</strong><button data-action="next-year">${icon('right', 19)}</button></div></section>
-    <section class="summary-grid yearly-summary">${summaryCard('calendar', 'Total Days', formatHours(total.days), 'teaching days this year')}${summaryCard('clock', 'Total Hours', `${formatHours(total.hours)} hours`, 'combined across 12 months')}${summaryCard('money', 'Total Earnings', formatCurrency(total.pay), 'total pay for the year')}</section>
-    <section class="data-card"><div class="card-toolbar"><div><h3>Monthly Breakdown</h3><p>Select a month to open its daily details.</p></div><div class="toolbar-actions"><button class="button secondary compact" data-action="export-year-csv">${icon('sheet', 17)} CSV</button><button class="button secondary compact" data-action="export-year-xlsx">${icon('excel', 17)} Excel</button><button class="button secondary compact" data-action="export-year-png">${icon('image', 17)} PNG</button><button class="button secondary compact" data-action="export-year-pdf">${icon('pdf', 17)} PDF</button></div></div><div class="table-wrapper"><table class="year-table"><thead><tr><th>Month</th><th>Teaching Days</th><th>Total Hours</th><th>Average/Day</th><th>Total Pay</th><th></th></tr></thead><tbody>
-      ${rows.map((row) => `<tr><td><strong>${formatMonthKey(row.monthKey)}</strong></td><td>${row.activeDays}</td><td>${formatHours(row.totalHours)}</td><td>${formatHours(row.averageHours)}</td><td class="amount-cell">${formatCurrency(row.totalPay)}</td><td><button class="text-button" data-action="open-month" data-month="${row.monthKey}">Open</button></td></tr>`).join('')}
-    </tbody><tfoot><tr><td>TOTAL ${state.selectedYear}</td><td>${total.days}</td><td>${formatHours(total.hours)}</td><td></td><td>${formatCurrency(total.pay)}</td><td></td></tr></tfoot></table></div></section>`;
+    <section class="summary-grid yearly-summary">${summaryCard('calendar', 'Total Days', formatHours(total.days), 'teaching days this year')}${summaryCard('book', 'Total Classes', formatHours(total.classes), 'classes taught this year')}${summaryCard('clock', 'Total Hours', `${formatHours(total.hours)} hours`, 'combined across 12 months')}${summaryCard('money', 'Total Earnings', formatCurrency(total.pay), 'total pay for the year')}</section>
+    <section class="data-card"><div class="card-toolbar"><div><h3>Monthly Breakdown</h3><p>Select a month to open its daily details.</p></div><div class="toolbar-actions"><button class="button secondary compact" data-action="export-year-csv">${icon('sheet', 17)} CSV</button><button class="button secondary compact" data-action="export-year-xlsx">${icon('excel', 17)} Excel</button><button class="button secondary compact" data-action="export-year-png">${icon('image', 17)} PNG</button><button class="button secondary compact" data-action="export-year-pdf">${icon('pdf', 17)} PDF</button></div></div><div class="table-wrapper"><table class="year-table"><thead><tr><th>Month</th><th>Teaching Days</th><th>Total Classes</th><th>Total Hours</th><th>Average/Day</th><th>Total Pay</th><th></th></tr></thead><tbody>
+      ${rows.map((row) => `<tr><td><strong>${formatMonthKey(row.monthKey)}</strong></td><td>${row.activeDays}</td><td>${row.totalClasses || 0}</td><td>${formatHours(row.totalHours)}</td><td>${formatHours(row.averageHours)}</td><td class="amount-cell">${formatCurrency(row.totalPay)}</td><td><button class="text-button" data-action="open-month" data-month="${row.monthKey}">Open</button></td></tr>`).join('')}
+    </tbody><tfoot><tr><td>TOTAL ${state.selectedYear}</td><td>${total.days}</td><td>${total.classes}</td><td>${formatHours(total.hours)}</td><td></td><td>${formatCurrency(total.pay)}</td><td></td></tr></tfoot></table></div></section>`;
 }
 
 function renderSettings() {
@@ -1440,6 +1450,8 @@ function updateMonthlyComputed() {
   const summary = summarizeMonth(month);
   const hasOvertimeBonus = summary.overtimeHours > 0;
   setText('#summary-days', summary.activeDays);
+  setText('#summary-classes', summary.totalClasses);
+  setText('#summary-classes-helper', `Average ${formatHours(summary.averageClasses)} classes/day`);
   setText('#summary-hours', `${formatHours(summary.totalHours)} hours`);
   setText('#summary-hours-helper', `Average ${formatHours(summary.averageHours)} hours/day`);
   const pill = document.querySelector('#summary-overtime-pill');
@@ -1449,6 +1461,7 @@ function updateMonthlyComputed() {
   }
   setText('#summary-pay', formatCurrency(summary.totalPay));
   setText('#summary-pay-helper', summaryPayHelper(month, summary));
+  setText('#footer-classes', summary.totalClasses);
   setText('#footer-hours', formatHours(summary.totalHours));
   setText('#footer-pay', formatCurrency(summary.totalPay));
   setText('#footer-days', `${summary.activeDays} teaching days`);
@@ -1459,6 +1472,7 @@ function updateMonthlyComputed() {
   if (overtimeRow) overtimeRow.classList.toggle('hidden', !hasOvertimeBonus);
   if (hasOvertimeBonus) {
     setText('#footer-subtotal-label', `BASE SUBTOTAL (${formatHours(summary.totalHours)} hrs × ${formatCurrency(month.hourlyRate)})`);
+    setText('#footer-subtotal-classes', summary.totalClasses);
     setText('#footer-subtotal-hours', formatHours(summary.totalHours));
     setText('#footer-subtotal-rate', formatCurrency(month.hourlyRate));
     setText('#footer-subtotal-pay', formatCurrency(summary.basePay));
@@ -1472,12 +1486,14 @@ function updateMonthlyComputed() {
 
   let invalidCount = 0;
   for (const entry of Object.values(month.entries)) {
+    const classesCell = document.querySelector(`[data-classes="${entry.day}"]`);
     const amount = document.querySelector(`[data-amount="${entry.day}"]`);
     const rate = document.querySelector(`[data-rate-cell="${entry.day}"]`);
     const row = document.querySelector(`[data-row="${entry.day}"]`);
     const errorNode = document.querySelector(`[data-error="${entry.day}"]`);
     const error = validateEntry(entry);
     if (error) invalidCount += 1;
+    if (classesCell) classesCell.textContent = String(countEntryClasses(entry.className) || '-');
     if (amount) amount.textContent = formatCurrency(calculatePay(entry.hours, month.hourlyRate));
     if (rate) rate.textContent = formatCurrency(month.hourlyRate);
     if (row) row.classList.toggle('invalid-row', Boolean(error));
