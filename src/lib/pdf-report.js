@@ -20,14 +20,14 @@ const COLORS = Object.freeze({
 });
 
 const MONTHLY_COLUMNS = Object.freeze([
-  { key: 'number', label: 'No.', width: 24, align: 'center' },
-  { key: 'date', label: 'Date', width: 28, align: 'center' },
-  { key: 'className', label: 'Class', width: 118, align: 'left' },
-  { key: 'classes', label: 'Classes', width: 40, align: 'right' },
+  { key: 'number', label: 'No.', width: 26, align: 'center' },
+  { key: 'date', label: 'Date', width: 30, align: 'center' },
+  { key: 'className', label: 'Class', width: 136, align: 'left' },
+  { key: 'classes', label: 'Classes', width: 41, align: 'right' },
   { key: 'hours', label: 'Hours', width: 38, align: 'right' },
-  { key: 'rate', label: 'Rate', width: 50, align: 'right' },
-  { key: 'amount', label: 'Amount', width: 58, align: 'right' },
-  { key: 'notes', label: 'Notes', width: 155, align: 'left' },
+  { key: 'rate', label: 'Rate', width: 48, align: 'right' },
+  { key: 'amount', label: 'Amount', width: 56, align: 'right' },
+  { key: 'notes', label: 'Notes', width: 136, align: 'left' },
 ]);
 
 const YEARLY_COLUMNS = Object.freeze([
@@ -166,24 +166,24 @@ function getMonthlyColumns(entries, usableWidth = 511) {
   const shortNotes = entries.every((entry) => !String(entry.notes || '').includes('\n') && String(entry.notes || '').length <= 24);
   const base = shortNotes
     ? [
-      { key: 'number', label: 'No.', width: 22, align: 'center' },
-      { key: 'date', label: 'Date', width: 26, align: 'center' },
-      { key: 'className', label: 'Class', width: 202, align: 'left' },
-      { key: 'classes', label: 'Classes', width: 40, align: 'right' },
-      { key: 'hours', label: 'Hours', width: 36, align: 'right' },
+      { key: 'number', label: 'No.', width: 26, align: 'center' },
+      { key: 'date', label: 'Date', width: 30, align: 'center' },
+      { key: 'className', label: 'Class', width: 198, align: 'left' },
+      { key: 'classes', label: 'Classes', width: 41, align: 'right' },
+      { key: 'hours', label: 'Hours', width: 38, align: 'right' },
       { key: 'rate', label: 'Rate', width: 48, align: 'right' },
       { key: 'amount', label: 'Amount', width: 56, align: 'right' },
-      { key: 'notes', label: 'Notes', width: 81, align: 'left' },
+      { key: 'notes', label: 'Notes', width: 74, align: 'left' },
     ]
     : [
-      { key: 'number', label: 'No.', width: 24, align: 'center' },
-      { key: 'date', label: 'Date', width: 28, align: 'center' },
-      { key: 'className', label: 'Class', width: 138, align: 'left' },
-      { key: 'classes', label: 'Classes', width: 40, align: 'right' },
+      { key: 'number', label: 'No.', width: 26, align: 'center' },
+      { key: 'date', label: 'Date', width: 30, align: 'center' },
+      { key: 'className', label: 'Class', width: 136, align: 'left' },
+      { key: 'classes', label: 'Classes', width: 41, align: 'right' },
       { key: 'hours', label: 'Hours', width: 38, align: 'right' },
-      { key: 'rate', label: 'Rate', width: 50, align: 'right' },
+      { key: 'rate', label: 'Rate', width: 48, align: 'right' },
       { key: 'amount', label: 'Amount', width: 56, align: 'right' },
-      { key: 'notes', label: 'Notes', width: 137, align: 'left' },
+      { key: 'notes', label: 'Notes', width: 136, align: 'left' },
     ];
   const baseTotal = totalWidth(base);
   const extra = usableWidth - baseTotal;

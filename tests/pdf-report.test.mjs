@@ -69,6 +69,9 @@ test('very long monthly content creates a valid multi-page PDF with repeated pag
   assert.ok(pageCount(pdf) > 1);
   assert.match(pdf, /Page 1 of/);
   assert.match(pdf, /CONTINUED/);
+  assert.match(pdf, /\(No\.\)/);
+  assert.match(pdf, /\(Date\)/);
+  assert.match(pdf, /\(Classes\)/);
   assert.match(pdf, /\$1,000\.00/);
 });
 
@@ -140,7 +143,16 @@ test('full 31-day month with overtime breakdown and signatures fits cleanly on 2
   assert.match(pdf, /MONTHLY TOTAL/);
   assert.match(pdf, /Prepared by/);
   assert.match(pdf, /Reviewed by/);
-  assert.match(pdf, /Classes/);
+  assert.match(pdf, /\(No\.\)/);
+  assert.match(pdf, /\(Date\)/);
+  assert.match(pdf, /\(Class\)/);
+  assert.match(pdf, /\(Classes\)/);
+  assert.match(pdf, /\(Hours\)/);
+  assert.match(pdf, /\(Rate\)/);
+  assert.match(pdf, /\(Amount\)/);
+  assert.match(pdf, /\(Notes\)/);
+  assert.doesNotMatch(pdf, /\(\.\.\.\)/);
+  assert.doesNotMatch(pdf, /\(D\.\.\.\)/);
   assert.doesNotMatch(pdf, /Clas\.\.\./);
   assert.doesNotMatch(pdf, /OVERTIME ADJUSTMENT \([^)]*\.\.\./);
 });
